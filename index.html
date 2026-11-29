@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kafala Migration Bans</title>
+<meta name="description" content="Animated map of bans on migrant domestic workers between their home countries and the Kafala states, 1998 to 2024.">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script src="data.js"></script>
+<style>
+:root{
+  --bg:#141414; --fg:#ececec; --muted:#a3a3a3; --line:#3a3a3a; --panel:rgba(20,20,20,.94);
+  --kafala:#FF2900; --home:#850200; --both:#229A00; --host:#FFA300; --maybe:#A53ED5; --homeArc:#e0443e;
+}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:14px/1.45 -apple-system,"Segoe UI",Arial,sans-serif}
+#map{position:absolute;top:0;left:0;right:0;bottom:150px;background:#1b1b1b}
+#panel{position:absolute;left:0;right:0;bottom:0;height:150px;background:var(--panel);border-top:1px solid var(--line);display:flex;flex-direction:column;padding:6px 16px 8px;box-sizing:border-box}
+#row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#date{font:700 24px/1 Georgia,serif;min-width:104px}
+#slider{flex:1;min-width:160px}
+#count{color:var(--muted);font-size:13px}
+#chart{flex:1;width:100%;margin-top:4px;cursor:pointer;touch-action:none}
+button{font:13px sans-serif;padding:5px 10px;border:1px solid #666;border-radius:6px;background:#262626;color:var(--fg);cursor:pointer}
+a{color:#8fc1ff}
+#title{position:absolute;top:10px;left:56px;z-index:500;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px;width:min(370px,calc(100vw - 90px));box-sizing:border-box;box-shadow:0 1px 8px rgba(0,0,0,.5)}
+#title h1{font:700 17px/1.2 Georgia,serif;margin:0 0 2px}
+#title .sub{font-size:12px;color:var(--muted);margin:0 0 6px}
+.key{display:grid;grid-template-columns:auto 1fr;gap:3px 8px;font-size:12px;align-items:center;margin:4px 0}
+.sw{width:12px;height:12px;border-radius:2px;display:inline-block}
+.ln{width:16px;height:3px;display:inline-block;border-radius:2px}
+#list{max-height:30vh;overflow:auto;margin-top:6px;border-top:1px solid var(--line);padding-top:4px;font-size:12.5px}
+#list .hd{font:600 11px sans-serif;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:4px 0 2px}
+#list .it{margin:3px 0}
+#list .m{color:var(--muted)}
+#about{position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;padding:16px}
+#about .box{background:var(--bg);color:var(--fg);max-width:680px;max-height:85vh;overflow:auto;border-radius:10px;padding:18px 22px;border:1px solid var(--line)}
+#about h2{font:700 20px Georgia,serif;margin:0 0 8px}#about h3{font-size:15px;margin:16px 0 4px}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#222;color:var(--fg)}
+.leaflet-popup-content{font-size:13px;max-height:280px;overflow:auto}
+.leaflet-container a.leaflet-popup-close-button{color:#ccc}
+.lbl{color:var(--muted)}
+@media (max-width:700px){
+  html,body{height:auto}
+  body{display:flex;flex-direction:column}
+  #map{position:sticky;top:0;bottom:auto;height:45vh;height:45svh;flex:none;order:1;z-index:1100}
+  #panel{position:sticky;top:45vh;top:45svh;height:150px;flex:none;order:2;z-index:1100;box-shadow:0 2px 8px rgba(0,0,0,.5)}
+  #date{font-size:20px;min-width:88px}
+  #count{font-size:12px}
+  #chart{min-height:0}
+  #title{position:static;order:3;width:auto;border:0;border-radius:0;box-shadow:none;padding:12px 16px 24px}
+  #list{max-height:none}
+  #play,#aboutBtn{min-height:36px}
+  #about{z-index:2000}
+}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div id="title">
+  <h1>Kafala Migration Bans</h1>
+  <p class="sub">Where home countries have barred their citizens from domestic work in the Kafala states, and where those states have barred them.</p>
+  <div class="key">
+    <i class="sw" style="background:var(--kafala)"></i><span>Kafala state</span>
+    <i class="sw" style="background:var(--home)"></i><span>Ban imposed by home country</span>
+    <i class="sw" style="background:var(--both)"></i><span>Ban imposed by home and a Kafala state</span>
+    <i class="sw" style="background:var(--host)"></i><span>Ban imposed by a Kafala state only</span>
+    <i class="sw" style="background:var(--maybe)"></i><span>Possible future ban by home country</span>
+    <i class="ln" style="background:var(--homeArc)"></i><span>Lines link each ban's two countries; dashed: reported but not confirmed</span>
+  </div>
+  <button id="aboutBtn">About and sources</button>
+  <div id="list" aria-live="polite"></div>
+</div>
+
+<div id="panel">
+  <div id="row">
+    <button id="play" aria-label="Play">&#9654; Play</button>
+    <span id="date"></span>
+    <input id="slider" type="range" min="0" value="0" aria-label="Month">
+    <span id="count"></span>
+  </div>
+  <svg id="chart" role="img" aria-label="Number of workers' countries under a home-country ban (red) and a Kafala-state ban (orange), by month"></svg>
+</div>
+
+<div id="about" role="dialog" aria-modal="true"><div class="box">
+  <h2>About this map</h2>
+  <p>Under the Kafala sponsorship system, a migrant worker's legal status is tied to one employer, who often holds their passport. Bahrain's labour minister, Majeed al-Alawi, likened it to slavery. Domestic workers, mostly women, live in their employers' homes and are the least protected. After deaths and abuse cases, some home countries have banned their citizens from this work in particular Kafala states. Some Kafala states have, in turn, stopped taking workers from particular countries.</p>
+  <p>This map replays those bans month by month, 1998 to 2024. Country colors follow Wil Waters' original map; lines link each ban's two countries.</p>
+
+  <h3>Origin</h3>
+  <p>Wil built the first version in CartoDB in December 2014 with the Kuwait Human Rights Mapup and described it on Pluma Blogs in December 2015 (<a href="https://wp.me/p6BgOI-6i" target="_blank" rel="noopener"><i>Where citizens are banned from working as maids in the Kafala States</i></a>). It showed one snapshot, from news reports, and was updated to 2016. CARTO later retired its old platform and the map's data went with it. The page itself is archived: <a href="https://web.archive.org/web/20160506071057/https://ndthl.cartodb.com/viz/e09e337a-7f90-11e4-9dfa-0e9d821ea90d/public_map" target="_blank" rel="noopener">Wayback Machine, May 2016</a>.</p>
+  <p>This version rebuilds the data from the bans that article and map list, with start and end dates from news reports, and carries them forward to 2024. Each ban's source is in its popup and in the list.</p>
+
+  <h3>How to read it</h3>
+  <ul>
+    <li>Kafala states, as on the original map: Bahrain, Iraq, Jordan, Kuwait, Lebanon, Oman, Qatar, Saudi Arabia and the United Arab Emirates.</li>
+    <li>A workers' country is colored by the bans in force that month. </li>
+    <li>Red lines are bans by the home country; orange lines, bans by a Kafala state; purple, a possible future ban.</li>
+    <li>"Ban" includes partial bans (for example, only women under 30, or only first-time workers) and restrictions that stopped recruitment in practice. Each popup gives the scope.</li>
+  </ul>
+
+  <h3>Limits</h3>
+  <ul>
+    <li>Not complete. It covers the countries on the 2014&ndash;2016 map and their later bans, not every ban; Sri Lanka, Myanmar, Ghana, Nigeria, Cameroon and others have also restricted Gulf domestic work at times.</li>
+    <li>Some dates are only to the year, and some end dates were not found. Those bans are shown as still in force and say so.</li>
+    <li>Bans on other Middle East destinations (Indonesia's 2015 list also covered Algeria, Egypt, Libya and others) are not drawn.</li>
+    <li>Two bans in the 2015 article are left out because no news report confirms them: Bangladesh's own ban on women going to the Gulf, and Syria's.</li>
+  </ul>
+  <p>Base map: Esri World Dark Gray Canvas (Esri, HERE, Garmin, &copy; OpenStreetMap contributors). Borders: Natural Earth via world-atlas.</p>
+  <p><button id="closeAbout">Close</button></p>
+</div></div>
+
+<script>
+// Kafala migration bans over time. Data: data.js (tools/build.py from data/bans.csv).
+//
+//   month slider / Play / chart --> setMonth(m)
+//        countries filled by the bans in force at m (original map categories)
+//        lines: one per (workers' country, Kafala state) ban in force at m
+(function(){
+var B = {from:0, to:1, by:2, kind:3, start:4, end:5, scope:6, ev:7, src:8, url:9, group:10};
+var LAST = (2024 - MONTH0) * 12 + 11;     // Dec 2024
+var START = (2013 - MONTH0) * 12 + 9;     // Oct 2013: Ethiopia's ban
+var PLAY_MS = 90;                         // per month while playing
+var DRAW_MS = 900;                        // new lines draw in
+var COL = {kafala:'#FF2900', home:'#850200', both:'#229A00', host:'#FFA300', maybe:'#A53ED5', homeArc:'#e0443e'};
+var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+function label(m){ return MONTHS[m % 12] + ' ' + (MONTH0 + Math.floor(m / 12)); }
+function active(b, m){ return b[B.start] <= m && (b[B.end] == null || b[B.end] >= m); }
+function confirmed(b){ return b[B.ev] === 'confirmed'; }
+
+// One CSV row may cover several Kafala states (group); list it once.
+function rowKey(b){ return b[B.from] + '|' + (b[B.group] || b[B.to]) + '|' + b[B.by] + '|' + b[B.start]; }
+
+// --- Map ------------------------------------------------------------
+
+var map = L.map('map', {worldCopyJump:true, minZoom:1, zoomSnap:.25});
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {maxZoom:10,
+  attribution:'Esri, HERE, Garmin, &copy; OpenStreetMap contributors'}).addTo(map);
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {maxZoom:10, pane:'shadowPane'}).addTo(map);
+
+// Fit every country in the record, leaving room for the title card on wide screens.
+var wide = window.innerWidth > 700;
+map.fitBounds(L.latLngBounds(Object.keys(PLACES).map(function(k){ return PLACES[k]; })).pad(.08),
+  wide ? {paddingTopLeft:[400, 10], paddingBottomRight:[10, 10]} : {padding:[6, 6]});
+map.createPane('arcs'); map.getPane('arcs').style.zIndex = 450;
+
+var countries = null, arcLayer = L.layerGroup().addTo(map);
+var month = START, anim = null, animStart = 0;
+
+// Status of a workers' country at month m, in the original map's categories.
+function status(name, m){
+  var home = false, host = false, maybe = false;
+  BANS.forEach(function(b){
+    if (b[B.from] !== name || !active(b, m)){ return; }
+    if (b[B.kind] === 'possible'){ maybe = true; return; }
+    if (b[B.by] === 'h'){ home = true; } else { host = true; }
+  });
+  var cat = home && host ? 'both' : home ? 'home' : host ? 'host' : maybe ? 'maybe' : null;
+  return cat;
+}
+
+function style(f){
+  var n = f.properties.name;
+  if (KAFALA.indexOf(n) >= 0){ return {fillColor:COL.kafala, fillOpacity:.75, color:'#fff', weight:.6}; }
+  var cat = status(n, month);
+  if (!cat){ return {fillOpacity:0, opacity:0, weight:0}; }
+  return {fillColor:COL[cat], fillOpacity:.8, color:'#fff', weight:.6};
+}
+
+function banLine(b){
+  var who = b[B.by] === 'h' ? b[B.from] + ' barred its citizens from ' + (b[B.group] ? b[B.group].replace('GULF6', 'the six Gulf states').replace('KAFALA9', 'the Kafala states') : b[B.to])
+                            : b[B.to] + ' barred workers from ' + b[B.from];
+  if (b[B.kind] === 'possible'){ who = b[B.from] + ' weighed a ban on ' + b[B.to]; }
+  var when = label(b[B.start]) + ' to ' + (b[B.end] == null ? 'end not found' : label(b[B.end]));
+  // Sources: names "A; B" pair with URLs "urlA | urlB".
+  var names = b[B.src].split('; '), urls = b[B.url] ? b[B.url].split(' | ') : [];
+  var src = names.map(function(n, i){
+    return urls[i] ? '<a href="' + esc(urls[i]) + '" target="_blank" rel="noopener">' + esc(n) + '</a>' : esc(n);
+  }).join(', ');
+  return '<div class="it"><b>' + esc(who) + '</b> <span class="m">(' + when + (confirmed(b) ? '' : ', ' + b[B.ev]) + ')</span><br>' +
+    esc(b[B.scope]) + '. <span class="m">Source:</span> ' + src + '</div>';
+}
+
+function countryPopup(name){
+  var seen = {}, rows = BANS.filter(function(b){
+    if (b[B.from] !== name && b[B.to] !== name){ return false; }
+    var k = rowKey(b); if (seen[k]){ return false; } seen[k] = true; return true;
+  });
+  var kaf = KAFALA.indexOf(name) >= 0;
+  return '<b>' + esc(name) + '</b><br><span class="lbl">' + (kaf ? 'Kafala state' : 'Workers’ country') + '</span>' +
+    (rows.length ? rows.map(banLine).join('') : '<div class="m">No ban in this record.</div>');
+}
+
+fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-50m.json').then(function(r){ return r.json(); }).then(function(topo){
+  var names = {};
+  BANS.forEach(function(b){ names[b[B.from]] = 1; names[b[B.to]] = 1; });
+  var feats = topojson.feature(topo, topo.objects.countries).features.filter(function(f){ return names[f.properties.name]; });
+  countries = L.geoJSON(feats, {style:style, onEachFeature:function(f, l){
+    l.bindPopup(function(){ return countryPopup(f.properties.name); }, {maxWidth:320});
+    l.bindTooltip(f.properties.name, {sticky:true});
+  }}).addTo(map);
+  setMonth(month);
+}).catch(function(){ setMonth(month); });
+
+// --- Lines ----------------------------------------------------------
+
+// Quadratic Bézier between two countries, bent to one side.
+function arc(a, b){
+  var dy = b[0] - a[0], dx = b[1] - a[1], c = [(a[0] + b[0]) / 2 - dx * .18, (a[1] + b[1]) / 2 + dy * .18], pts = [];
+  for (var i = 0; i <= 40; i++){ var t = i / 40, u = 1 - t; pts.push([u*u*a[0] + 2*u*t*c[0] + t*t*b[0], u*u*a[1] + 2*u*t*c[1] + t*t*b[1]]); }
+  return pts;
+}
+
+function drawArcs(progress){
+  arcLayer.clearLayers();
+  BANS.forEach(function(b){
+    if (!active(b, month)){ return; }
+    var pts = arc(PLACES[b[B.from]], PLACES[b[B.to]]);
+    var fresh = month - b[B.start] < 1;
+    if (fresh){ pts = pts.slice(0, Math.max(2, Math.round(progress * pts.length))); }
+    var col = b[B.kind] === 'possible' ? COL.maybe : b[B.by] === 'h' ? COL.homeArc : COL.host;
+    L.polyline(pts, {pane:'arcs', color:col, weight:fresh ? 3 : 1.6, opacity:fresh ? 1 : .7, dashArray:confirmed(b) ? null : '4 4', interactive:false}).addTo(arcLayer);
+  });
+}
+
+function tick(){
+  var p = Math.min(1, (performance.now() - animStart) / DRAW_MS);
+  drawArcs(p);
+  anim = p < 1 ? requestAnimationFrame(tick) : null;
+}
+
+// --- State ----------------------------------------------------------
+
+function setMonth(m){
+  month = Math.max(0, Math.min(LAST, m));
+  $('slider').value = month;
+  $('date').textContent = label(month);
+  if (countries){ countries.setStyle(style); }
+  if (anim){ cancelAnimationFrame(anim); }
+  animStart = performance.now();
+  anim = requestAnimationFrame(tick);
+
+  var counts = countsAt(month);
+  $('count').textContent = counts.home + ' countries barring their citizens · ' + counts.host + ' barred by a Kafala state';
+  showList();
+  markChart();
+}
+
+function countsAt(m){
+  var home = {}, host = {};
+  BANS.forEach(function(b){
+    if (!active(b, m) || b[B.kind] === 'possible'){ return; }
+    (b[B.by] === 'h' ? home : host)[b[B.from]] = 1;
+  });
+  return {home:Object.keys(home).length, host:Object.keys(host).length};
+}
+
+function showList(){
+  var seen = {}, rows = BANS.filter(function(b){
+    if (!active(b, month)){ return false; }
+    var k = rowKey(b); if (seen[k]){ return false; } seen[k] = true; return true;
+  });
+  rows.sort(function(a, b){ return b[B.start] - a[B.start]; });
+  $('list').innerHTML = '<div class="hd">In force, ' + label(month) + ': ' + rows.length + '</div>' +
+    (rows.length ? rows.map(banLine).join('') : '<div class="m">None in this record.</div>');
+}
+
+// --- Chart: countries under each kind of ban, by month --------------
+
+var svg = $('chart'), NS = 'http://www.w3.org/2000/svg';
+var series = [];
+for (var m0 = 0; m0 <= LAST; m0++){ series.push(countsAt(m0)); }
+var maxN = Math.max.apply(null, series.map(function(c){ return Math.max(c.home, c.host); }));
+
+function el(tag, attrs){ var n = document.createElementNS(NS, tag); for (var k in attrs){ n.setAttribute(k, attrs[k]); } return n; }
+
+function drawChart(){
+  var w = svg.clientWidth, h = svg.clientHeight;
+  if (!w || !h){ return; }
+  svg.innerHTML = '';
+  var pad = {l:4, r:4, t:6, b:14}, sx = function(m){ return pad.l + (w - pad.l - pad.r) * m / LAST; };
+  var sy = function(v){ return h - pad.b - (h - pad.t - pad.b) * v / maxN; };
+  ['home', 'host'].forEach(function(k){
+    var d = series.map(function(c, i){ return (i ? 'L' : 'M') + sx(i).toFixed(1) + ' ' + sy(c[k]).toFixed(1); }).join('');
+    svg.appendChild(el('path', {d:d, fill:'none', stroke:k === 'home' ? COL.homeArc : COL.host, 'stroke-width':2}));
+  });
+  for (var y = MONTH0; y <= MONTH0 + LAST / 12; y++){
+    if ((y - MONTH0) % (w < 500 ? 5 : 2)){ continue; }
+    var t = el('text', {x:sx((y - MONTH0) * 12), y:h - 2, 'font-size':10, fill:'#aaa', 'text-anchor':'middle'});
+    t.textContent = y; svg.appendChild(t);
+  }
+  var cap = el('text', {x:w - pad.r, y:pad.t + 8, 'font-size':10, fill:'#aaa', 'text-anchor':'end'});
+  cap.textContent = w > 520 ? 'countries barring their citizens (red) and barred by a Kafala state (orange)' : 'red: home bans, orange: Kafala-state bans';
+  svg.appendChild(cap);
+  svg.appendChild(el('line', {id:'cur', y1:0, y2:h - pad.b, stroke:'#fff', 'stroke-width':1.2}));
+  markChart();
+}
+
+function markChart(){
+  var c = svg.querySelector('#cur'); if (!c){ return; }
+  var x = 4 + (svg.clientWidth - 8) * month / LAST;
+  c.setAttribute('x1', x); c.setAttribute('x2', x);
+}
+
+function chartMonth(ev){
+  var r = svg.getBoundingClientRect();
+  setMonth(Math.round((ev.clientX - r.left - 4) / (r.width - 8) * LAST));
+}
+svg.addEventListener('pointerdown', function(ev){ stop(); chartMonth(ev); svg.setPointerCapture(ev.pointerId); });
+svg.addEventListener('pointermove', function(ev){ if (ev.buttons){ chartMonth(ev); } });
+window.addEventListener('resize', drawChart);
+if (window.ResizeObserver){ new ResizeObserver(drawChart).observe(svg); }
+
+// --- Controls -------------------------------------------------------
+
+var timer = null;
+function stop(){ clearInterval(timer); timer = null; $('play').innerHTML = '&#9654; Play'; $('play').setAttribute('aria-label', 'Play'); }
+$('play').addEventListener('click', function(){
+  if (timer){ stop(); return; }
+  if (month >= LAST){ setMonth(0); }
+  $('play').innerHTML = '&#10074;&#10074; Pause'; $('play').setAttribute('aria-label', 'Pause');
+  timer = setInterval(function(){ if (month >= LAST){ stop(); return; } setMonth(month + 1); }, PLAY_MS);
+});
+$('slider').max = LAST;
+$('slider').addEventListener('input', function(){ stop(); setMonth(+this.value); });
+$('aboutBtn').addEventListener('click', function(){ $('about').style.display = 'flex'; });
+$('closeAbout').addEventListener('click', function(){ $('about').style.display = 'none'; });
+$('about').addEventListener('click', function(ev){ if (ev.target === this){ this.style.display = 'none'; } });
+document.addEventListener('keydown', function(ev){ if (ev.key === 'Escape'){ $('about').style.display = 'none'; } });
+
+// A year in the URL hash (#2015) opens the map in December of that year.
+var hy = parseInt(location.hash.slice(1), 10);
+if (hy >= MONTH0 && hy <= 2024){ month = (hy - MONTH0) * 12 + 11; }
+drawChart();
+setMonth(month);
+})();
+</script>
+</body>
+</html>
