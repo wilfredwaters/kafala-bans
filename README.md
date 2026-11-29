@@ -1,6 +1,6 @@
 # Kafala Migration Bans
 
-Animated map, 1998–2024, of bans on migrant domestic workers between their
+Animated map, 1980–2026, of bans on migrant domestic workers between their
 home countries and the Kafala states (Bahrain, Iraq, Jordan, Kuwait, Lebanon,
 Oman, Qatar, Saudi Arabia, UAE). Rebuilds Wil's 2014–2016 CartoDB map
 ("Where citizens are banned from working as maids in the Kafala States"),

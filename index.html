@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kafala Migration Bans</title>
-<meta name="description" content="Animated map of bans on migrant domestic workers between their home countries and the Kafala states, 1998 to 2024.">
+<meta name="description" content="Animated map of bans on migrant domestic workers between their home countries and the Kafala states, 1980 to 2026.">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
@@ -87,11 +87,11 @@ a{color:#8fc1ff}
 <div id="about" role="dialog" aria-modal="true"><div class="box">
   <h2>About this map</h2>
   <p>Under the Kafala sponsorship system, a migrant worker's legal status is tied to one employer, who often holds their passport. Bahrain's labour minister, Majeed al-Alawi, likened it to slavery. Domestic workers, mostly women, live in their employers' homes and are the least protected. After deaths and abuse cases, some home countries have banned their citizens from this work in particular Kafala states. Some Kafala states have, in turn, stopped taking workers from particular countries.</p>
-  <p>This map replays those bans month by month, 1998 to 2024. Country colors follow Wil Waters' original map; lines link each ban's two countries.</p>
+  <p>This map replays those bans month by month, from 1980 to November 2026. Country colors follow Wil Waters' original map; lines link each ban's two countries.</p>
 
   <h3>Origin</h3>
   <p>Wil built the first version in CartoDB in December 2014 with the Kuwait Human Rights Mapup and described it on Pluma Blogs in December 2015 (<a href="https://wp.me/p6BgOI-6i" target="_blank" rel="noopener"><i>Where citizens are banned from working as maids in the Kafala States</i></a>). It showed one snapshot, from news reports, and was updated to 2016. CARTO later retired its old platform and the map's data went with it. The page itself is archived: <a href="https://web.archive.org/web/20160506071057/https://ndthl.cartodb.com/viz/e09e337a-7f90-11e4-9dfa-0e9d821ea90d/public_map" target="_blank" rel="noopener">Wayback Machine, May 2016</a>.</p>
-  <p>This version rebuilds the data from the bans that article and map list, with start and end dates from news reports, and carries them forward to 2024. Each ban's source is in its popup and in the list.</p>
+  <p>This version rebuilds the data from the bans that article and map list, with start and end dates from news reports, and adds bans found since, from other countries and up to 2026. Each ban's sources are linked in its popup and in the list.</p>
 
   <h3>How to read it</h3>
   <ul>
@@ -103,7 +103,9 @@ a{color:#8fc1ff}
 
   <h3>Limits</h3>
   <ul>
-    <li>Not complete. It covers the countries on the 2014&ndash;2016 map and their later bans, not every ban; Sri Lanka, Myanmar, Ghana, Nigeria, Cameroon and others have also restricted Gulf domestic work at times.</li>
+    <li>Not complete: it covers the bans found in news reports and research, not every ban ever made.</li>
+    <li>Many home-country bans apply only to women, or to women under an age limit. Their popups say "Women only".</li>
+    <li>Kuwait's June 2026 list bars 27 countries, but reports name only 26; those 26 are drawn.</li>
     <li>Some dates are only to the year, and some end dates were not found. Those bans are shown as still in force and say so.</li>
     <li>Bans on other Middle East destinations (Indonesia's 2015 list also covered Algeria, Egypt, Libya and others) are not drawn.</li>
     <li>Two bans in the 2015 article are left out because no news report confirms them: Bangladesh's own ban on women going to the Gulf, and Syria's.</li>
@@ -120,11 +122,14 @@ a{color:#8fc1ff}
 //        lines: one per (workers' country, Kafala state) ban in force at m
 (function(){
 var B = {from:0, to:1, by:2, kind:3, start:4, end:5, scope:6, ev:7, src:8, url:9, group:10};
-var LAST = (2024 - MONTH0) * 12 + 11;     // Dec 2024
+var LAST = (2026 - MONTH0) * 12 + 10;     // Nov 2026
 var START = (2013 - MONTH0) * 12 + 9;     // Oct 2013: Ethiopia's ban
 var PLAY_MS = 90;                         // per month while playing
 var DRAW_MS = 900;                        // new lines draw in
 var COL = {kafala:'#FF2900', home:'#850200', both:'#229A00', host:'#FFA300', maybe:'#A53ED5', homeArc:'#e0443e'};
+// How a row's group of destinations reads in a sentence.
+var GROUP_LABEL = {GULF6:'the six Gulf states', KAFALA9:'the Kafala states', KAFALA_EX_SA:'the Kafala states other than Saudi Arabia',
+  GH4:'Oman, Kuwait, Saudi Arabia and Qatar'};
 var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
 function $(id){ return document.getElementById(id); }
@@ -134,7 +139,11 @@ function active(b, m){ return b[B.start] <= m && (b[B.end] == null || b[B.end] >
 function confirmed(b){ return b[B.ev] === 'confirmed'; }
 
 // One CSV row may cover several Kafala states (group); list it once.
-function rowKey(b){ return b[B.from] + '|' + (b[B.group] || b[B.to]) + '|' + b[B.by] + '|' + b[B.start]; }
+// A group sits on the destination side (GULF6...) or, for KW2026, the workers' side.
+function rowKey(b){
+  var g = b[B.group], workersGroup = g === 'KW2026';
+  return (workersGroup ? g : b[B.from]) + '|' + (g && !workersGroup ? g : b[B.to]) + '|' + b[B.by] + '|' + b[B.start];
+}
 
 // --- Map ------------------------------------------------------------
 
@@ -173,8 +182,9 @@ function style(f){
 }
 
 function banLine(b){
-  var who = b[B.by] === 'h' ? b[B.from] + ' barred its citizens from ' + (b[B.group] ? b[B.group].replace('GULF6', 'the six Gulf states').replace('KAFALA9', 'the Kafala states') : b[B.to])
-                            : b[B.to] + ' barred workers from ' + b[B.from];
+  var who = b[B.group] === 'KW2026' ? 'Kuwait barred workers from 26 African and Asian countries'
+          : b[B.by] === 'h' ? b[B.from] + ' barred its citizens from ' + (GROUP_LABEL[b[B.group]] || b[B.to])
+          : b[B.to] + ' barred workers from ' + b[B.from];
   if (b[B.kind] === 'possible'){ who = b[B.from] + ' weighed a ban on ' + b[B.to]; }
   var when = label(b[B.start]) + ' to ' + (b[B.end] == null ? 'end not found' : label(b[B.end]));
   // Sources: names "A; B" pair with URLs "urlA | urlB".
@@ -290,7 +300,7 @@ function drawChart(){
     svg.appendChild(el('path', {d:d, fill:'none', stroke:k === 'home' ? COL.homeArc : COL.host, 'stroke-width':2}));
   });
   for (var y = MONTH0; y <= MONTH0 + LAST / 12; y++){
-    if ((y - MONTH0) % (w < 500 ? 5 : 2)){ continue; }
+    if ((y - MONTH0) % (w < 500 ? 10 : 5)){ continue; }
     var t = el('text', {x:sx((y - MONTH0) * 12), y:h - 2, 'font-size':10, fill:'#aaa', 'text-anchor':'middle'});
     t.textContent = y; svg.appendChild(t);
   }
@@ -335,7 +345,7 @@ document.addEventListener('keydown', function(ev){ if (ev.key === 'Escape'){ $('
 
 // A year in the URL hash (#2015) opens the map in December of that year.
 var hy = parseInt(location.hash.slice(1), 10);
-if (hy >= MONTH0 && hy <= 2024){ month = (hy - MONTH0) * 12 + 11; }
+if (hy >= MONTH0 && hy <= 2026){ month = Math.min(LAST, (hy - MONTH0) * 12 + 11); }
 drawChart();
 setMonth(month);
 })();
