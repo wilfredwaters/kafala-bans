@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script src="locate.js"></script>
 <script src="data.js"></script>
 <style>
 /* Phone drag bar: hidden on desktop, where the sheet adds no box. */
@@ -30,7 +31,11 @@ a{color:#8fc1ff}
 #title{position:absolute;top:10px;left:56px;z-index:500;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px;width:min(370px,calc(100vw - 90px));box-sizing:border-box;box-shadow:0 1px 8px rgba(0,0,0,.5)}
 #title h1{font:700 17px/1.2 Georgia,serif;margin:0 0 2px}
 #title .sub{font-size:12px;color:var(--muted);margin:0 0 6px}
-.key{display:grid;grid-template-columns:auto 1fr;gap:3px 8px;font-size:12px;align-items:center;margin:4px 0}
+.key{display:grid;gap:3px;font-size:12px;margin:4px 0}
+/* Legend entries are switches. */
+.key button{display:flex;gap:8px;align-items:center;padding:1px 0;border:0;background:none;font-size:12px;text-align:left}
+.key button i{flex:none}
+.key button[aria-pressed="false"]{opacity:.45;text-decoration:line-through}
 .sw{width:12px;height:12px;border-radius:2px;display:inline-block}
 .ln{width:16px;height:3px;display:inline-block;border-radius:2px}
 #list{max-height:30vh;overflow:auto;margin-top:6px;border-top:1px solid var(--line);padding-top:4px;font-size:12.5px}
@@ -84,12 +89,12 @@ a{color:#8fc1ff}
   <h1>Kafala Migration Bans</h1>
   <p class="sub">Where home countries have barred their citizens from domestic work in the Kafala states, and where those states have barred them.</p>
   <div class="key">
-    <i class="sw" style="background:var(--kafala)"></i><span>Kafala state</span>
-    <i class="sw" style="background:var(--home)"></i><span>Ban imposed by home country</span>
-    <i class="sw" style="background:var(--both)"></i><span>Ban imposed by home and a Kafala state</span>
-    <i class="sw" style="background:var(--host)"></i><span>Ban imposed by a Kafala state only</span>
-    <i class="sw" style="background:var(--maybe)"></i><span>Possible future ban by home country</span>
-    <i class="ln" style="background:var(--homeArc)"></i><span>Lines link each ban's two countries; dashed: reported but not confirmed</span>
+    <button type="button" data-k="kafala" aria-pressed="true"><i class="sw" style="background:var(--kafala)"></i><span>Kafala state</span></button>
+    <button type="button" data-k="home" aria-pressed="true"><i class="sw" style="background:var(--home)"></i><span>Ban imposed by home country</span></button>
+    <button type="button" data-k="both" aria-pressed="true"><i class="sw" style="background:var(--both)"></i><span>Ban imposed by home and a Kafala state</span></button>
+    <button type="button" data-k="host" aria-pressed="true"><i class="sw" style="background:var(--host)"></i><span>Ban imposed by a Kafala state only</span></button>
+    <button type="button" data-k="maybe" aria-pressed="true"><i class="sw" style="background:var(--maybe)"></i><span>Possible future ban by home country</span></button>
+    <button type="button" data-k="lines" aria-pressed="true"><i class="ln" style="background:var(--homeArc)"></i><span>Lines link each ban's two countries; dashed: reported but not confirmed</span></button>
   </div>
   <button id="aboutBtn">About and sources</button>
   <div id="list" aria-live="polite"></div>
@@ -181,6 +186,7 @@ L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_D
 var wide = window.innerWidth > 700;
 map.fitBounds(L.latLngBounds(Object.keys(PLACES).map(function(k){ return PLACES[k]; })).pad(.08),
   wide ? {paddingTopLeft:[400, 10], paddingBottomRight:[300, 10]} : {padding:[6, 6]});
+locateMe(map, {zoom:function(){ return 5; }, pads:function(){ return window.innerWidth > 700 ? {left:400, right:300} : {left:0, right:0}; }});
 map.createPane('arcs'); map.getPane('arcs').style.zIndex = 450;
 
 var countries = null, arcLayer = L.layerGroup().addTo(map);
@@ -198,11 +204,27 @@ function status(name, m){
   return cat;
 }
 
+// Legend switches. Each workers' country sits in one category a month, so
+// switching it off hides the country, its lines and its list entries.
+// Possible bans also hide on their own, whatever else the country has.
+var off = {};
+function hidden(b, m, cats){
+  var n = b[B.from];
+  if (off.maybe && b[B.kind] === 'possible'){ return true; }
+  if (!(n in cats)){ cats[n] = status(n, m); }
+  return !!off[cats[n]];
+}
+function inForce(m){
+  var cats = {};
+  return BANS.filter(function(b){ return active(b, m) && !hidden(b, m, cats); });
+}
+
 function style(f){
   var n = f.properties.name;
+  if (KAFALA.indexOf(n) >= 0 && off.kafala){ return {fillOpacity:0, opacity:0, weight:0}; }
   if (KAFALA.indexOf(n) >= 0){ return {fillColor:COL.kafala, fillOpacity:.75, color:'#fff', weight:.6}; }
   var cat = status(n, month);
-  if (!cat){ return {fillOpacity:0, opacity:0, weight:0}; }
+  if (!cat || off[cat]){ return {fillOpacity:0, opacity:0, weight:0}; }
   return {fillColor:COL[cat], fillOpacity:.8, color:'#fff', weight:.6};
 }
 
@@ -253,8 +275,8 @@ function arc(a, b){
 
 function drawArcs(progress){
   arcLayer.clearLayers();
-  BANS.forEach(function(b){
-    if (!active(b, month)){ return; }
+  if (off.lines){ return; }
+  inForce(month).forEach(function(b){
     var pts = arc(PLACES[b[B.from]], PLACES[b[B.to]]);
     var fresh = month - b[B.start] < 1;
     if (fresh){ pts = pts.slice(0, Math.max(2, Math.round(progress * pts.length))); }
@@ -289,16 +311,15 @@ function setMonth(m){
 
 function countsAt(m){
   var home = {}, host = {};
-  BANS.forEach(function(b){
-    if (!active(b, m) || b[B.kind] === 'possible'){ return; }
+  inForce(m).forEach(function(b){
+    if (b[B.kind] === 'possible'){ return; }
     (b[B.by] === 'h' ? home : host)[b[B.from]] = 1;
   });
   return {home:Object.keys(home).length, host:Object.keys(host).length};
 }
 
 function showList(){
-  var seen = {}, rows = BANS.filter(function(b){
-    if (!active(b, month)){ return false; }
+  var seen = {}, rows = inForce(month).filter(function(b){
     var k = rowKey(b); if (seen[k]){ return false; } seen[k] = true; return true;
   });
   rows.sort(function(a, b){ return b[B.start] - a[B.start]; });
@@ -329,8 +350,7 @@ function nowItem(b){
 // Keyed update: keep lines that stay, fade in new ones, fade out ended ones.
 function showNow(){
   var box = $('now'), seen = {}, rows = [];
-  BANS.forEach(function(b){
-    if (!active(b, month)){ return; }
+  inForce(month).forEach(function(b){
     var k = rowKey(b); if (seen[k]){ return; } seen[k] = true; rows.push(b);
   });
   rows.sort(function(a, b){ return a[B.start] - b[B.start]; });
@@ -404,6 +424,18 @@ svg.addEventListener('pointerdown', function(ev){ stop(); chartMonth(ev); svg.se
 svg.addEventListener('pointermove', function(ev){ if (ev.buttons){ chartMonth(ev); } });
 window.addEventListener('resize', drawChart);
 if (window.ResizeObserver){ new ResizeObserver(drawChart).observe(svg); }
+
+// --- Legend switches ------------------------------------------------
+
+document.querySelector('.key').addEventListener('click', function(ev){
+  var b = ev.target.closest('button');
+  if (!b){ return; }
+  off[b.dataset.k] = !off[b.dataset.k];
+  b.setAttribute('aria-pressed', !off[b.dataset.k]);
+  series = series.map(function(c, m){ return countsAt(m); });
+  drawChart();
+  setMonth(month);
+});
 
 // --- Controls -------------------------------------------------------
 
