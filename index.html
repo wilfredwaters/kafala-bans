@@ -34,10 +34,16 @@ a{color:#8fc1ff}
 .key{display:grid;gap:3px;font-size:12px;margin:4px 0}
 /* Legend entries are switches. */
 .key button{display:flex;gap:8px;align-items:center;padding:1px 0;border:0;background:none;font-size:12px;text-align:left}
-.key button i{flex:none}
+.key i{flex:none}
 .key button[aria-pressed="false"]{opacity:.45;text-decoration:line-through}
 .sw{width:12px;height:12px;border-radius:2px;display:inline-block}
 .ln{width:16px;height:3px;display:inline-block;border-radius:2px}
+/* Layer list: a checkbox per layer; its categories fold away while it is off. */
+.lay label{display:flex;gap:7px;align-items:center;min-height:26px;font-size:13px;cursor:pointer}
+.lay input{flex:none;width:16px;height:16px;margin:0}
+.lay .cats{margin:0 0 4px 23px}
+.lay label:has(input:not(:checked))+.cats{display:none}
+@media (max-width:700px){.lay label{min-height:36px}}
 #list{max-height:30vh;overflow:auto;margin-top:6px;border-top:1px solid var(--line);padding-top:4px;font-size:12.5px}
 #list .hd{font:600 11px sans-serif;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:4px 0 2px}
 #list .it{margin:3px 0}
@@ -89,12 +95,15 @@ a{color:#8fc1ff}
   <h1>Kafala Migration Bans</h1>
   <p class="sub">Where home countries have barred their citizens from domestic work in the Kafala states, and where those states have barred them.</p>
   <div class="key">
-    <button type="button" data-k="kafala" aria-pressed="true"><i class="sw" style="background:var(--kafala)"></i><span>Kafala state</span></button>
-    <button type="button" data-k="home" aria-pressed="true"><i class="sw" style="background:var(--home)"></i><span>Ban imposed by home country</span></button>
-    <button type="button" data-k="both" aria-pressed="true"><i class="sw" style="background:var(--both)"></i><span>Ban imposed by home and a Kafala state</span></button>
-    <button type="button" data-k="host" aria-pressed="true"><i class="sw" style="background:var(--host)"></i><span>Ban imposed by a Kafala state only</span></button>
-    <button type="button" data-k="maybe" aria-pressed="true"><i class="sw" style="background:var(--maybe)"></i><span>Possible future ban by home country</span></button>
-    <button type="button" data-k="lines" aria-pressed="true"><i class="ln" style="background:var(--homeArc)"></i><span>Lines link each ban's two countries; dashed: reported but not confirmed</span></button>
+    <div class="lay"><label><input type="checkbox" data-layer="bans" checked><span>Bans on workers</span></label>
+    <div class="cats">
+      <button type="button" data-k="home" aria-pressed="true"><i class="sw" style="background:var(--home)"></i><span>Ban imposed by home country</span></button>
+      <button type="button" data-k="both" aria-pressed="true"><i class="sw" style="background:var(--both)"></i><span>Ban imposed by home and a Kafala state</span></button>
+      <button type="button" data-k="host" aria-pressed="true"><i class="sw" style="background:var(--host)"></i><span>Ban imposed by a Kafala state only</span></button>
+      <button type="button" data-k="maybe" aria-pressed="true"><i class="sw" style="background:var(--maybe)"></i><span>Possible future ban by home country</span></button>
+    </div></div>
+    <div class="lay"><label><input type="checkbox" data-layer="kafala" checked><i class="sw" style="background:var(--kafala)"></i><span>Kafala states</span></label></div>
+    <div class="lay"><label><input type="checkbox" data-layer="lines" checked><i class="ln" style="background:var(--homeArc)"></i><span>Lines link each ban's two countries; dashed: reported but not confirmed</span></label></div>
   </div>
   <button id="aboutBtn">About and sources</button>
   <div id="list" aria-live="polite"></div>
@@ -210,6 +219,7 @@ function status(name, m){
 var off = {};
 function hidden(b, m, cats){
   var n = b[B.from];
+  if (off.bans){ return true; }
   if (off.maybe && b[B.kind] === 'possible'){ return true; }
   if (!(n in cats)){ cats[n] = status(n, m); }
   return !!off[cats[n]];
@@ -224,7 +234,7 @@ function style(f){
   if (KAFALA.indexOf(n) >= 0 && off.kafala){ return {fillOpacity:0, opacity:0, weight:0}; }
   if (KAFALA.indexOf(n) >= 0){ return {fillColor:COL.kafala, fillOpacity:.75, color:'#fff', weight:.6}; }
   var cat = status(n, month);
-  if (!cat || off[cat]){ return {fillOpacity:0, opacity:0, weight:0}; }
+  if (!cat || off.bans || off[cat]){ return {fillOpacity:0, opacity:0, weight:0}; }
   return {fillColor:COL[cat], fillOpacity:.8, color:'#fff', weight:.6};
 }
 
@@ -425,16 +435,23 @@ svg.addEventListener('pointermove', function(ev){ if (ev.buttons){ chartMonth(ev
 window.addEventListener('resize', drawChart);
 if (window.ResizeObserver){ new ResizeObserver(drawChart).observe(svg); }
 
-// --- Legend switches ------------------------------------------------
+// --- Layer list: checkboxes for layers, buttons for categories ------
 
+function relist(){
+  series = series.map(function(c, m){ return countsAt(m); });
+  drawChart();
+  setMonth(month);
+}
+document.querySelector('.key').addEventListener('change', function(ev){
+  off[ev.target.dataset.layer] = !ev.target.checked;
+  relist();
+});
 document.querySelector('.key').addEventListener('click', function(ev){
   var b = ev.target.closest('button');
   if (!b){ return; }
   off[b.dataset.k] = !off[b.dataset.k];
   b.setAttribute('aria-pressed', !off[b.dataset.k]);
-  series = series.map(function(c, m){ return countsAt(m); });
-  drawChart();
-  setMonth(month);
+  relist();
 });
 
 // --- Controls -------------------------------------------------------
