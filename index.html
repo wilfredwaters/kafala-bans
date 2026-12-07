@@ -9,6 +9,7 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
 <script src="locate.js"></script>
+<script src="dock.js"></script>
 <script src="data.js"></script>
 <style>
 /* Phone drag bar: hidden on desktop, where the sheet adds no box. */
@@ -163,7 +164,7 @@ a{color:#8fc1ff}
 var B = {from:0, to:1, by:2, kind:3, start:4, end:5, scope:6, ev:7, src:8, url:9, group:10};
 var LAST = (2026 - MONTH0) * 12 + 10;     // Nov 2026
 var START = (2013 - MONTH0) * 12 + 9;     // Oct 2013: Ethiopia's ban
-var PLAY_MS = 90;                         // per month while playing
+var PLAY_MS = 180;                        // a month when a ban starts or ends
 var DRAW_MS = 900;                        // new lines draw in
 var COL = {kafala:'#FF2900', home:'#850200', both:'#229A00', host:'#FFA300', maybe:'#A53ED5', homeArc:'#e0443e'};
 // How a row's group of destinations reads in a sentence.
@@ -186,16 +187,17 @@ function rowKey(b){
 
 // --- Map ------------------------------------------------------------
 
+dock.panel({id:'title', side:'left', width:370, bottom:'150px'});
+dock.panel({id:'now', side:'right', width:280, bottom:'150px'});
 var map = L.map('map', {worldCopyJump:true, minZoom:1, zoomSnap:.25});
 L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {maxZoom:10,
   attribution:'Esri, HERE, Garmin, &copy; OpenStreetMap contributors'}).addTo(map);
 L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {maxZoom:10, pane:'shadowPane'}).addTo(map);
 
-// Fit every country in the record, leaving room for the title card on wide screens.
-var wide = window.innerWidth > 700;
+// Fit every country in the record.
 map.fitBounds(L.latLngBounds(Object.keys(PLACES).map(function(k){ return PLACES[k]; })).pad(.08),
-  wide ? {paddingTopLeft:[400, 10], paddingBottomRight:[300, 10]} : {padding:[6, 6]});
-locateMe(map, {zoom:function(){ return 5; }, pads:function(){ return window.innerWidth > 700 ? {left:400, right:300} : {left:0, right:0}; }});
+  {padding:[6, 6]});
+locateMe(map, {zoom:function(){ return 5; }});
 map.createPane('arcs'); map.getPane('arcs').style.zIndex = 450;
 
 var countries = null, arcLayer = L.layerGroup().addTo(map);
@@ -456,13 +458,20 @@ document.querySelector('.key').addEventListener('click', function(ev){
 
 // --- Controls -------------------------------------------------------
 
-var timer = null;
-function stop(){ clearInterval(timer); timer = null; $('play').innerHTML = '&#9654; Play'; $('play').setAttribute('aria-label', 'Play'); }
+var timer = null, speed = dock.speed($('play'));
+// Quiet months, with nothing new to see, go by twice as fast.
+function wait(){ return (BANS.some(function(b){ return b[B.start] === month || b[B.end] === month; }) ? PLAY_MS : PLAY_MS / 2) / speed(); }
+function step(){
+  if (month >= LAST){ stop(); return; }
+  setMonth(month + 1);
+  timer = setTimeout(step, wait());
+}
+function stop(){ clearTimeout(timer); timer = null; $('play').innerHTML = '&#9654; Play'; $('play').setAttribute('aria-label', 'Play'); }
 $('play').addEventListener('click', function(){
   if (timer){ stop(); return; }
   if (month >= LAST){ setMonth(0); }
   $('play').innerHTML = '&#10074;&#10074; Pause'; $('play').setAttribute('aria-label', 'Pause');
-  timer = setInterval(function(){ if (month >= LAST){ stop(); return; } setMonth(month + 1); }, PLAY_MS);
+  timer = setTimeout(step, wait());
 });
 $('slider').max = LAST;
 $('slider').addEventListener('input', function(){ stop(); setMonth(+this.value); });
