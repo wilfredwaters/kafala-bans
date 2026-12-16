@@ -11,6 +11,8 @@
 <script src="locate.js"></script>
 <script src="dock.js"></script>
 <script src="data.js"></script>
+<script src="tour.js" defer></script>
+<script src="tour-steps.js" defer></script>
 <style>
 /* Phone drag bar: hidden on desktop, where the sheet adds no box. */
 #grab{display:none}
@@ -50,7 +52,13 @@ a{color:#8fc1ff}
 #list .it{margin:3px 0}
 #list .m{color:var(--muted)}
 /* Corner list: one line per ban in force; lines fade in when a ban starts, out when it ends. */
-#now{position:absolute;top:10px;right:10px;z-index:500;width:280px;max-height:calc(100vh - 180px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px;box-sizing:border-box;box-shadow:0 1px 8px rgba(0,0,0,.5);font-size:12px}
+#right{position:absolute;top:10px;right:10px;z-index:500;width:280px;max-height:calc(100vh - 180px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px;box-sizing:border-box;box-shadow:0 1px 8px rgba(0,0,0,.5);font-size:12px}
+#now{margin-top:6px;border-top:1px solid var(--line);padding-top:4px}
+/* Details: pointing at a country previews its bans; a click keeps them. */
+#details .hd{display:flex;justify-content:space-between;align-items:center;font:600 11px sans-serif;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:2px 0 4px}
+#details button{padding:1px 7px;font-size:11px}
+#details.min #detIn{display:none}
+#detIn{font-size:12.5px}#detIn .it{margin:4px 0}#detIn .m{color:var(--muted)}#detIn .on{border-left:3px solid var(--fg);padding-left:6px}
 #now .hd{font:600 11px sans-serif;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:2px 0 4px}
 #now .empty{color:var(--muted)}
 .ban{display:flex;gap:6px;align-items:baseline;line-height:1.3;max-height:48px;overflow:hidden;margin:3px 0;transition:opacity .45s,transform .45s,max-height .45s,margin .45s}
@@ -79,7 +87,7 @@ a{color:#8fc1ff}
   #date{font-size:20px;width:100px}
   #count{font-size:12px}
   #chart{min-height:0}
-  #now{position:static;order:3;width:auto;max-height:none;border:0;border-radius:0;box-shadow:none;padding:10px 16px}
+  #right{position:static;order:3;width:auto;max-height:none;border:0;border-radius:0;box-shadow:none;padding:10px 16px}
   #title{position:static;order:4;width:auto;border:0;border-radius:0;box-shadow:none;padding:12px 16px 24px}
   #list{max-height:none}
   #play,#aboutBtn{min-height:36px}
@@ -107,11 +115,14 @@ a{color:#8fc1ff}
     <div class="lay"><label><input type="checkbox" data-layer="kafala" checked><i class="sw" style="background:var(--kafala)"></i><span>Kafala states</span></label></div>
     <div class="lay"><label><input type="checkbox" data-layer="lines" checked><i class="ln" style="background:var(--homeArc)"></i><span>Lines link each ban's two countries; dashed: reported but not confirmed</span></label></div>
   </div>
-  <button id="aboutBtn">About and sources</button>
+  <button id="aboutBtn">About and sources</button> <button id="tourBtn" type="button">Take the tour</button>
   <div id="list" aria-live="polite"></div>
 </div>
 
+<div id="right">
+<div id="details"><div class="hd"><span>Details: point at a country, click to keep</span><button id="detMin" type="button" aria-expanded="true">Hide</button></div><div id="detIn"><p class="lbl" style="margin:0">Point at a country for every ban in this record, start to end, with sources. Click to keep it here.</p></div></div>
 <div id="now" role="region" aria-label="Bans in force at the chosen month"></div>
+</div>
 
 <div id="panel">
   <div id="row">
@@ -167,6 +178,7 @@ var LAST = (2026 - MONTH0) * 12 + 10;     // Nov 2026
 var START = (2013 - MONTH0) * 12 + 9;     // Oct 2013: Ethiopia's ban
 var PLAY_MS = 180;                        // a month when a ban starts or ends
 var DRAW_MS = 900;                        // new lines draw in
+var OLD_OPACITY = .45;                    // lines of bans that started before this month
 var COL = {kafala:'#FF2900', home:'#850200', both:'#229A00', host:'#FFA300', maybe:'#A53ED5', homeArc:'#e0443e'};
 // How a row's group of destinations reads in a sentence.
 var GROUP_LABEL = {GULF6:'the six Gulf states', KAFALA9:'the Kafala states', KAFALA_EX_SA:'the Kafala states other than Saudi Arabia',
@@ -189,7 +201,7 @@ function rowKey(b){
 // --- Map ------------------------------------------------------------
 
 dock.panel({id:'title', side:'left', width:370, bottom:'150px'});
-dock.panel({id:'now', side:'right', width:280, bottom:'150px'});
+dock.panel({id:'right', side:'right', width:280, bottom:'150px'});
 var map = L.map('map', {worldCopyJump:true, minZoom:1, zoomSnap:.25});
 L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {maxZoom:10,
   attribution:'Esri, HERE, Garmin, &copy; OpenStreetMap contributors'}).addTo(map);
@@ -263,16 +275,35 @@ function countryPopup(name){
   });
   var kaf = KAFALA.indexOf(name) >= 0;
   return '<b>' + esc(name) + '</b><br><span class="lbl">' + (kaf ? 'Kafala state' : 'Workers’ country') + '</span>' +
-    (rows.length ? rows.map(banLine).join('') : '<div class="m">No ban in this record.</div>');
+    (rows.length ? '<div class="m">Bans in force in ' + label(month) + ' are marked.</div>' + rows.map(function(b){ var h = banLine(b); return active(b, month) ? h.replace('<div class="it">', '<div class="it on">') : h; }).join('') : '<div class="m">No ban in this record.</div>');
 }
+
+// --- Details: one country's bans, with focus on its lines --------------
+// Pointing previews; a click keeps it until a click elsewhere. Its lines stay
+// bright, the rest fade back.
+var detOn = true, pinned = null, focus = null, DET_HINT = $('detIn').innerHTML;
+function focusOn(name){
+  focus = name;
+  $('detIn').innerHTML = name ? countryPopup(name) + (pinned ? '<p class="m">Kept. Click the country again, or the sea, to let go.</p>' : '<p class="m">Click to keep this here.</p>') : DET_HINT;
+  drawArcs(1);
+}
+map.on('click', function(){ if(pinned){ pinned = null; focusOn(null); } });
+$('detMin').onclick = function(){
+  detOn = !detOn;
+  $('details').classList.toggle('min', !detOn);
+  this.textContent = detOn ? 'Hide' : 'Show';
+  this.setAttribute('aria-expanded', detOn);
+};
 
 fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-50m.json').then(function(r){ return r.json(); }).then(function(topo){
   var names = {};
   BANS.forEach(function(b){ names[b[B.from]] = 1; names[b[B.to]] = 1; });
   var feats = topojson.feature(topo, topo.objects.countries).features.filter(function(f){ return names[f.properties.name]; });
   countries = L.geoJSON(feats, {style:style, onEachFeature:function(f, l){
-    l.bindPopup(function(){ return countryPopup(f.properties.name); }, {maxWidth:320});
     l.bindTooltip(f.properties.name, {sticky:true});
+    l.on('mouseover', function(){ if(detOn && !pinned){ focusOn(f.properties.name); } });
+    l.on('mouseout', function(){ if(!pinned){ focusOn(null); } });
+    l.on('click', function(e){ L.DomEvent.stopPropagation(e); pinned = pinned === f.properties.name ? null : f.properties.name; focusOn(pinned || f.properties.name); });
   }}).addTo(map);
   setMonth(month);
 }).catch(function(){ setMonth(month); });
@@ -294,7 +325,9 @@ function drawArcs(progress){
     var fresh = month - b[B.start] < 1;
     if (fresh){ pts = pts.slice(0, Math.max(2, Math.round(progress * pts.length))); }
     var col = b[B.kind] === 'possible' ? COL.maybe : b[B.by] === 'h' ? COL.homeArc : COL.host;
-    L.polyline(pts, {pane:'arcs', color:col, weight:fresh ? 3 : 1.6, opacity:fresh ? 1 : .7, dashArray:confirmed(b) ? null : '4 4', interactive:false}).addTo(arcLayer);
+    // This month's new bans in full; older ones fade back; a country in focus brings its own forward.
+    var mine = focus && (b[B.from] === focus || b[B.to] === focus), lit = focus ? mine : fresh;
+    L.polyline(pts, {pane:'arcs', color:col, weight:lit ? 3 : 1.6, opacity:lit ? 1 : focus ? .12 : OLD_OPACITY, dashArray:confirmed(b) ? null : '4 4', interactive:false}).addTo(arcLayer);
   });
 }
 
@@ -320,6 +353,7 @@ function setMonth(m){
   showList();
   showNow();
   markChart();
+  if(focus){ focusOn(focus); }
 }
 
 function countsAt(m){
@@ -486,6 +520,9 @@ var hy = parseInt(location.hash.slice(1), 10);
 if (hy >= MONTH0 && hy <= 2026){ month = Math.min(LAST, (hy - MONTH0) * 12 + 11); }
 drawChart();
 setMonth(month);
+// For the tour (tour-steps.js): set the scene each step explains.
+window.APP = {month:function(y, mo){ stop(); setMonth((y - MONTH0) * 12 + mo); }, country:function(n){ pinned = n; focusOn(n); },
+  reset:function(){ stop(); pinned = null; focusOn(null); setMonth(LAST); }};
 })();
 </script>
 <script>
