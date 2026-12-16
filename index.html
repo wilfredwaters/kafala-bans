@@ -327,7 +327,7 @@ function drawArcs(progress){
     var col = b[B.kind] === 'possible' ? COL.maybe : b[B.by] === 'h' ? COL.homeArc : COL.host;
     // This month's new bans in full; older ones fade back; a country in focus brings its own forward.
     var mine = focus && (b[B.from] === focus || b[B.to] === focus), lit = focus ? mine : fresh;
-    L.polyline(pts, {pane:'arcs', color:col, weight:lit ? 3 : 1.6, opacity:lit ? 1 : focus ? .12 : OLD_OPACITY, dashArray:confirmed(b) ? null : '4 4', interactive:false}).addTo(arcLayer);
+    L.polyline(pts, {pane:'arcs', color:col, weight:lit ? 4 : 2, opacity:lit ? 1 : focus ? .12 : OLD_OPACITY, dashArray:confirmed(b) ? null : '4 4', interactive:false}).addTo(arcLayer);
   });
 }
 
